@@ -56,7 +56,7 @@ export function CartScreen() {
         : cartError && cart.items.length === 0 ? <ErrorState title="Cart unavailable" message={cartError} />
         : lines.length === 0 ? <View style={styles.emptyWrap}><EmptyState title="Your cart is empty" message="Add products from the catalogue to build your cart." /><Pressable accessibilityRole="button" onPress={() => router.push('/products')} style={styles.shopButton}><ShoppingBag size={16} color={colors.card} /><Text style={styles.shopButtonText}>Browse products</Text></Pressable></View>
         : <View style={styles.list}>{lines.map((line) => {
-          const busy = cartMutatingId === `update:${line.productId}` || cartMutatingId === `remove:${line.productId}` || cartMutatingId === 'clear'
+          const busy = !line.productId || cartMutatingId === `update:${line.productId}` || cartMutatingId === `remove:${line.productId}` || cartMutatingId === 'clear'
           return <View key={line.productId ?? line.name} style={styles.card}>
             <Image source={line.image} style={styles.image} resizeMode="cover" />
             <View style={styles.cardBody}>
@@ -114,6 +114,3 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.85 },
   disabled: { opacity: 0.45 },
 })
-
-
-
