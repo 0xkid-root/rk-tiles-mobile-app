@@ -2,6 +2,7 @@
 import { useRouter } from 'expo-router'
 import { ChevronRight, CircleHelp, FileText, LogOut, Mail, MapPin, Phone, ShieldCheck, UserRound, Bookmark, ShoppingBag } from 'lucide-react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { ProfileSkeleton } from '@/components/catalogue/skeletons'
 import { colors, radii } from '@/constants/theme'
 import { useCatalogue } from '@/features/catalogue/catalogue-context'
 import { useAuth } from '@/features/auth/auth-context'
@@ -9,7 +10,8 @@ import { useAuth } from '@/features/auth/auth-context'
 export function ProfileScreen() {
   const router = useRouter()
   const { profile } = useCatalogue()
-  const { signOut } = useAuth()
+  const { signOut, isReady } = useAuth()
+  const hasProfile = Boolean(profile.ownerName || profile.businessName || profile.email || profile.mobile || profile.dealerId)
   const approvalLabel = profile.approvalStatus === 'approved' && profile.accountStatus === 'active' ? 'Approved dealer account' : 'Account not approved'
   async function confirmLogout() {
     await signOut()
@@ -18,30 +20,32 @@ export function ProfileScreen() {
   const action = (label: string) => Alert.alert(label, 'This information is available from your RK Tiles representative.')
 
   return <SafeAreaView edges={['top']} style={styles.screen}><ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-    <Text style={styles.eyebrow}>YOUR ACCOUNT</Text><Text style={styles.title}>Profile</Text>
-    <View style={styles.profileCard}><View style={styles.avatar}><UserRound size={30} color={colors.card} /></View><View style={styles.profileCopy}><Text style={styles.dealer}>{profile.ownerName || 'Dealer'}</Text><Text style={styles.business}>{profile.businessName || 'Business name'}</Text><View style={styles.approval}><ShieldCheck size={14} color={colors.secondary} /><Text style={styles.approvalText}>{approvalLabel}</Text></View></View></View>
-    <View style={styles.contactCard}>
-      <Contact icon={<Mail size={16} color={colors.secondary} />} text={profile.email || 'Not available'} />
-      <Contact icon={<Phone size={16} color={colors.secondary} />} text={profile.mobile || 'Not available'} />
-      <Contact icon={<Phone size={16} color={colors.secondary} />} text={profile.alternateMobile || 'Alternate mobile not available'} />
-      <Contact icon={<MapPin size={16} color={colors.secondary} />} text={profile.address || 'Address not available'} />
-    </View>
+    {!isReady && !hasProfile ? <ProfileSkeleton /> : <>
+      <Text style={styles.eyebrow}>YOUR ACCOUNT</Text><Text style={styles.title}>Profile</Text>
+      <View style={styles.profileCard}><View style={styles.avatar}><UserRound size={30} color={colors.card} /></View><View style={styles.profileCopy}><Text style={styles.dealer}>{profile.ownerName || 'Dealer'}</Text><Text style={styles.business}>{profile.businessName || 'Business name'}</Text><View style={styles.approval}><ShieldCheck size={14} color={colors.secondary} /><Text style={styles.approvalText}>{approvalLabel}</Text></View></View></View>
+      <View style={styles.contactCard}>
+        <Contact icon={<Mail size={16} color={colors.secondary} />} text={profile.email || 'Not available'} />
+        <Contact icon={<Phone size={16} color={colors.secondary} />} text={profile.mobile || 'Not available'} />
+        <Contact icon={<Phone size={16} color={colors.secondary} />} text={profile.alternateMobile || 'Alternate mobile not available'} />
+        <Contact icon={<MapPin size={16} color={colors.secondary} />} text={profile.address || 'Address not available'} />
+      </View>
 
-    <Text style={styles.sectionLabel}>DEALER DETAILS</Text>
-    <View style={styles.detailsCard}>
-      <Detail label="Dealer ID" value={profile.dealerId || 'Not available'} />
-      <Detail label="GST number" value={profile.gstNumber || 'Not available'} />
-      <Detail label="Business type" value={profile.businessType || 'Not available'} />
-      <Detail label="Approval status" value={profile.approvalStatus || 'Not available'} />
-      <Detail label="Account status" value={profile.accountStatus || 'Not available'} last />
-    </View>
+      <Text style={styles.sectionLabel}>DEALER DETAILS</Text>
+      <View style={styles.detailsCard}>
+        <Detail label="Dealer ID" value={profile.dealerId || 'Not available'} />
+        <Detail label="GST number" value={profile.gstNumber || 'Not available'} />
+        <Detail label="Business type" value={profile.businessType || 'Not available'} />
+        <Detail label="Approval status" value={profile.approvalStatus || 'Not available'} />
+        <Detail label="Account status" value={profile.accountStatus || 'Not available'} last />
+      </View>
 
-    <Text style={styles.sectionLabel}>YOUR COLLECTION</Text>
-    <View style={styles.menu}><MenuRow icon={<Bookmark size={18} color={colors.secondary} />} title="My Bookmarks" onPress={() => router.push('/saved')} /><MenuRow icon={<ShoppingBag size={18} color={colors.secondary} />} title="My Cart" onPress={() => router.push('/cart')} last /></View>
-    <Text style={styles.sectionLabel}>INFORMATION</Text>
-    <View style={styles.menu}><MenuRow icon={<CircleHelp size={18} color={colors.secondary} />} title="About RK Tiles" onPress={() => action('About RK Tiles')} /><MenuRow icon={<FileText size={18} color={colors.secondary} />} title="Privacy Policy" onPress={() => action('Privacy Policy')} /><MenuRow icon={<FileText size={18} color={colors.secondary} />} title="Terms and Conditions" onPress={() => action('Terms and Conditions')} last /></View>
-    <Pressable accessibilityRole="button" onPress={() => Alert.alert('Log out?', 'You will return to the sign in screen.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: () => { void confirmLogout() } }])} style={styles.logout}><LogOut size={17} color={colors.error} /><Text style={styles.logoutText}>Log out</Text></Pressable>
-    <View style={styles.footer}><MapPin size={14} color={colors.muted} /><Text style={styles.footerText}>Made for the spaces you shape.</Text></View>
+      <Text style={styles.sectionLabel}>YOUR COLLECTION</Text>
+      <View style={styles.menu}><MenuRow icon={<Bookmark size={18} color={colors.secondary} />} title="My Bookmarks" onPress={() => router.push('/saved')} /><MenuRow icon={<ShoppingBag size={18} color={colors.secondary} />} title="My Cart" onPress={() => router.push('/cart')} last /></View>
+      <Text style={styles.sectionLabel}>INFORMATION</Text>
+      <View style={styles.menu}><MenuRow icon={<CircleHelp size={18} color={colors.secondary} />} title="About RK Tiles" onPress={() => action('About RK Tiles')} /><MenuRow icon={<FileText size={18} color={colors.secondary} />} title="Privacy Policy" onPress={() => action('Privacy Policy')} /><MenuRow icon={<FileText size={18} color={colors.secondary} />} title="Terms and Conditions" onPress={() => action('Terms and Conditions')} last /></View>
+      <Pressable accessibilityRole="button" onPress={() => Alert.alert('Log out?', 'You will return to the sign in screen.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: () => { void confirmLogout() } }])} style={styles.logout}><LogOut size={17} color={colors.error} /><Text style={styles.logoutText}>Log out</Text></Pressable>
+      <View style={styles.footer}><MapPin size={14} color={colors.muted} /><Text style={styles.footerText}>Made for the spaces you shape.</Text></View>
+    </>}
   </ScrollView></SafeAreaView>
 }
 

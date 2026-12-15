@@ -1,12 +1,12 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native'
+﻿import { Pressable, StyleSheet, Text } from 'react-native'
 import { colors, radii } from '@/constants/theme'
 
-type Props = { title: string; onPress: () => void; loading?: boolean; disabled?: boolean }
+type Props = { title: string; onPress: () => void; loading?: boolean; disabled?: boolean; loadingTitle?: string }
 
-export function PrimaryButton({ title, onPress, loading = false, disabled = false }: Props) {
+export function PrimaryButton({ title, onPress, loading = false, disabled = false, loadingTitle = 'Please wait…' }: Props) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled || loading} style={({ pressed }) => [styles.button, pressed && styles.pressed, (disabled || loading) && styles.disabled]}>
-      {loading ? <ActivityIndicator color={colors.card} /> : <Text style={styles.label}>{title}</Text>}
+      <Text style={styles.label}>{loading ? loadingTitle : title}</Text>
     </Pressable>
   )
 }
