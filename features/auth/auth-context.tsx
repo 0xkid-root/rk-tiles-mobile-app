@@ -1,6 +1,6 @@
 ﻿'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as SecureStore from 'expo-secure-store'
 import { Platform } from 'react-native'
 import { AuthApiError, getCurrentDealer, signIn as signInRequest, signUp as signUpRequest, logout as logoutRequest } from '@/features/auth/auth-api'
@@ -23,13 +23,15 @@ async function clearSavedToken() {
   if (Platform.OS !== 'web') await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined)
 }
 
+export type SignOutResult = { serverLogout: 'success' | 'failed' | 'skipped' }
+
 type AuthContextValue = {
   isReady: boolean
   session: AuthSession | null
   restoreError: string | null
   signIn: (request: SignInRequest, remember: boolean) => Promise<void>
   signUp: (request: DealerSignupRequest) => Promise<{ message: string }>
-  signOut: () => Promise<void>
+  signOut: () => Promise<SignOutResult>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -39,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isReady, setIsReady] = useState(false)
   const [session, setSession] = useState<AuthSession | null>(null)
   const [restoreError, setRestoreError] = useState<string | null>(null)
+  const signOutInFlightRef = useRef<Promise<SignOutResult> | null>(null)
 
   const activateSession = useCallback((nextSession: AuthSession) => {
     syncProfile(nextSession.dealer)
@@ -86,17 +89,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const signOut = useCallback(async () => {
-    const token = session?.token ?? await readSavedToken().catch(() => null)
-    try {
-      if (token) await logoutRequest(token)
-    } catch {
-      // Clear local access even when the server cannot be reached.
-    } finally {
-      await clearSavedToken()
+  const signOut = useCallback(async (): Promise<SignOutResult> => {
+    if (signOutInFlightRef.current) return signOutInFlightRef.current
+
+    const task = (async (): Promise<SignOutResult> => {
+      const token = session?.token ?? await readSavedToken().catch(() => null)
+      // Clear local auth/session first so protected routes cannot remain accessible.
       setSession(null)
       setRestoreError(null)
       resetUserData()
+      await clearSavedToken()
+      if (!token) return { serverLogout: 'skipped' }
+      try {
+        await logoutRequest(token)
+        return { serverLogout: 'success' }
+      } catch {
+        // Local session is already cleared; server-side logout failure should not keep the user signed in.
+        return { serverLogout: 'failed' }
+      }
+    })()
+
+    signOutInFlightRef.current = task
+    try {
+      return await task
+    } finally {
+      if (signOutInFlightRef.current === task) signOutInFlightRef.current = null
     }
   }, [resetUserData, session?.token])
 

@@ -1,4 +1,5 @@
-﻿import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+﻿import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
 import { useRouter } from 'expo-router'
 import { ChevronRight, CircleHelp, FileText, LogOut, Mail, MapPin, Phone, ShieldCheck, UserRound, Bookmark, ShoppingBag } from 'lucide-react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -7,17 +8,47 @@ import { colors, radii } from '@/constants/theme'
 import { useCatalogue } from '@/features/catalogue/catalogue-context'
 import { useAuth } from '@/features/auth/auth-context'
 
+type SonnerToast = { success: (message: string) => void; error: (message: string) => void }
+
+function getSonnerToast(): SonnerToast | null {
+  try {
+    // Reuse existing Sonner implementation when present in the app runtime.
+    const mod = (globalThis as { require?: (id: string) => unknown }).require?.('sonner') as { toast?: SonnerToast } | undefined
+    return mod?.toast ?? null
+  } catch {
+    return null
+  }
+}
+
 export function ProfileScreen() {
   const router = useRouter()
   const { profile } = useCatalogue()
   const { signOut, isReady } = useAuth()
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
   const hasProfile = Boolean(profile.ownerName || profile.businessName || profile.email || profile.mobile || profile.dealerId)
   const approvalLabel = profile.approvalStatus === 'approved' && profile.accountStatus === 'active' ? 'Approved dealer account' : 'Account not approved'
-  async function confirmLogout() {
-    await signOut()
-    router.replace('/auth/login')
+
+  async function handleLogoutPress() {
+    if (isLoggingOut) return
+    setIsLoggingOut(true)
+    try {
+      const result = await signOut()
+      router.replace('/auth/login')
+      const toast = getSonnerToast()
+      if (result.serverLogout === 'failed') {
+        toast?.error('Signed out locally. Server logout could not be completed.')
+      } else {
+        toast?.success('Logged out successfully.')
+      }
+    } finally {
+      setIsLoggingOut(false)
+    }
   }
-  const action = (label: string) => Alert.alert(label, 'This information is available from your RK Tiles representative.')
+
+  const action = (label: string) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') window.alert(label + '\n\nThis information is available from your RK Tiles representative.')
+    else Alert.alert(label, 'This information is available from your RK Tiles representative.')
+  }
 
   return <SafeAreaView edges={['top']} style={styles.screen}><ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
     {!isReady && !hasProfile ? <ProfileSkeleton /> : <>
@@ -43,7 +74,7 @@ export function ProfileScreen() {
       <View style={styles.menu}><MenuRow icon={<Bookmark size={18} color={colors.secondary} />} title="My Bookmarks" onPress={() => router.push('/saved')} /><MenuRow icon={<ShoppingBag size={18} color={colors.secondary} />} title="My Cart" onPress={() => router.push('/cart')} last /></View>
       <Text style={styles.sectionLabel}>INFORMATION</Text>
       <View style={styles.menu}><MenuRow icon={<CircleHelp size={18} color={colors.secondary} />} title="About RK Tiles" onPress={() => action('About RK Tiles')} /><MenuRow icon={<FileText size={18} color={colors.secondary} />} title="Privacy Policy" onPress={() => action('Privacy Policy')} /><MenuRow icon={<FileText size={18} color={colors.secondary} />} title="Terms and Conditions" onPress={() => action('Terms and Conditions')} last /></View>
-      <Pressable accessibilityRole="button" onPress={() => Alert.alert('Log out?', 'You will return to the sign in screen.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: () => { void confirmLogout() } }])} style={styles.logout}><LogOut size={17} color={colors.error} /><Text style={styles.logoutText}>Log out</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: isLoggingOut, busy: isLoggingOut }} disabled={isLoggingOut} onPress={() => { void handleLogoutPress() }} style={[styles.logout, isLoggingOut && styles.logoutDisabled]}><LogOut size={17} color={colors.error} /><Text style={styles.logoutText}>{isLoggingOut ? 'Logging out...' : 'Log out'}</Text></Pressable>
       <View style={styles.footer}><MapPin size={14} color={colors.muted} /><Text style={styles.footerText}>Made for the spaces you shape.</Text></View>
     </>}
   </ScrollView></SafeAreaView>
@@ -78,6 +109,7 @@ const styles = StyleSheet.create({
   menuDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   menuText: { flex: 1, color: colors.text, fontSize: 13, fontWeight: '600' },
   logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, marginTop: 18, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  logoutDisabled: { opacity: 0.6 },
   logoutText: { color: colors.error, fontSize: 13, fontWeight: '800' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 22 },
   footerText: { color: colors.muted, fontSize: 11 },

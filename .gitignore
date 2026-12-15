@@ -33,3 +33,9 @@ expo-env.d.ts
 # Expo local state
 .expo/
 
+
+# Expo production export
+/dist/
+
+# Expo local state
+.expo/

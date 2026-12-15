@@ -1,6 +1,6 @@
 ﻿'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { addCartItem, clearCart as clearCartApi, getCart, getCartProductId, removeCartItem, updateCartItem, type Cart } from '@/features/catalogue/cart-api'
 import type { Dealer } from '@/features/services/auth-service'
 
@@ -72,9 +72,11 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
   const [cartError, setCartError] = useState<string | null>(null)
   const [cartMutatingId, setCartMutatingId] = useState<string | null>(null)
   const [profile, setProfile] = useState<DealerProfile>(EMPTY_PROFILE)
+  const sessionGenerationRef = useRef(0)
 
   const syncProfile = useCallback((dealer: Dealer | null) => setProfile(toProfile(dealer)), [])
   const resetUserData = useCallback(() => {
+    sessionGenerationRef.current += 1
     setBookmarks([])
     setCart(EMPTY_CART)
     setCartError(null)
@@ -84,28 +86,36 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const refreshCart = useCallback(async (token: string) => {
+    const generation = sessionGenerationRef.current
     setCartLoading(true)
     setCartError(null)
     try {
-      setCart(await getCart(token))
+      const nextCart = await getCart(token)
+      if (sessionGenerationRef.current !== generation) return
+      setCart(nextCart)
     } catch (error) {
+      if (sessionGenerationRef.current !== generation) return
       setCartError(error instanceof Error ? error.message : 'Unable to load your cart.')
     } finally {
-      setCartLoading(false)
+      if (sessionGenerationRef.current === generation) setCartLoading(false)
     }
   }, [])
 
   const runMutation = useCallback(async (key: string, action: () => Promise<Cart>) => {
+    const generation = sessionGenerationRef.current
     setCartMutatingId(key)
     setCartError(null)
     try {
-      setCart(await action())
+      const nextCart = await action()
+      if (sessionGenerationRef.current !== generation) return
+      setCart(nextCart)
     } catch (error) {
+      if (sessionGenerationRef.current !== generation) return
       const message = error instanceof Error ? error.message : 'Unable to update your cart.'
       setCartError(message)
       throw error
     } finally {
-      setCartMutatingId(null)
+      if (sessionGenerationRef.current === generation) setCartMutatingId(null)
     }
   }, [])
 

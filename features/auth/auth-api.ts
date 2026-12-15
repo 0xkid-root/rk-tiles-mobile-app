@@ -1,4 +1,4 @@
-import type { Dealer, DealerLoginResponse, DealerMeResponse, DealerSignupRequest, DealerSignupResponse, SignInRequest } from '@/features/services/auth-service'
+﻿import type { Dealer, DealerLoginResponse, DealerMeResponse, DealerSignupRequest, DealerSignupResponse, SignInRequest } from '@/features/services/auth-service'
 
 export const API_BASE_URL = 'https://rktiles-backend.onrender.com/api/v1'
 
