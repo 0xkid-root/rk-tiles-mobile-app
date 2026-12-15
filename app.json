@@ -1,0 +1,39 @@
+﻿{
+  "expo": {
+    "name": "RK Tiles",
+    "slug": "rk-tiles",
+    "scheme": "rktiles",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/rk-tiles-app-icon.png",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.rktiles.dealerportal"
+    },
+    "android": {
+      "package": "com.rktiles.dealerportal",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/rk-tiles-app-icon.png",
+        "backgroundColor": "#F5F7FA"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "name": "RK Tiles",
+      "splash": {
+        "image": "./assets/rk-tiles-app-icon.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#F5F7FA"
+      }
+    }
+  }
+}
