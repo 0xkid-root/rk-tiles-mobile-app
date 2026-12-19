@@ -1,4 +1,4 @@
-import type { ImageSourcePropType } from 'react-native'
+﻿import type { ImageSourcePropType } from 'react-native'
 
 export type Product = {
   id: string
@@ -12,6 +12,7 @@ export type Product = {
   surface?: string
   color?: string
   stockQuantity?: number
+  lowStockThreshold?: number
   categoryIds: string[]
   description: string
   image: ImageSourcePropType

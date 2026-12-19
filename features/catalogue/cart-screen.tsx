@@ -1,15 +1,15 @@
-﻿import { useState } from "react"
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+﻿import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { useState } from "react"
 import { useRouter } from "expo-router"
-import { CheckCircle2, Minus, Plus, RefreshCw, ShoppingBag, Trash2, XCircle } from "lucide-react-native"
+import { AlertTriangle, CheckCircle2, Minus, Plus, RefreshCw, ShoppingBag, Trash2, XCircle } from "lucide-react-native"
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
-import { CartItemSkeleton } from "@/components/catalogue/skeletons"
+import { CartScreenSkeleton, useDelayedVisible } from "@/components/catalogue/skeletons"
 import { EmptyState, ErrorState } from "@/components/ui/feedback"
 import { colors, radii } from "@/constants/theme"
 import { useAuth } from "@/features/auth/auth-context"
 import { getCartLineProductId, useCatalogue } from "@/features/catalogue/catalogue-context"
 import { getInsufficientStockItems, placeOrder, type InsufficientStockItem, type Order } from "@/features/catalogue/orders-api"
-import { CartApiError } from "@/features/catalogue/cart-api"
+import { getStockInfo } from "@/features/catalogue/stock"
 
 function imageSource(images?: string[]) {
   const first = Array.isArray(images) ? images.find((image) => typeof image === "string" && image.trim().length > 0) : undefined
@@ -41,6 +41,8 @@ export function CartScreen() {
       : typeof product?.category?.slug === "string" && product.category.slug.trim()
         ? product.category.slug.trim()
         : categoryName ? categoryName.toLowerCase() : ""
+    const stock = getStockInfo(product?.stockQuantity, (product as { lowStockThreshold?: unknown } | null)?.lowStockThreshold)
+    const quantity = typeof item.quantity === "number" && item.quantity > 0 ? item.quantity : 1
     return {
       productId,
       name: product?.name || "Product unavailable",
@@ -48,11 +50,15 @@ export function CartScreen() {
       size: product?.size || "",
       finish: product?.finish || "",
       image: imageSource(product?.images),
-      quantity: typeof item.quantity === "number" && item.quantity > 0 ? item.quantity : 1,
+      quantity,
       hasPrice: typeof product?.price === "number" && Number.isFinite(product.price),
       price: typeof product?.price === "number" && Number.isFinite(product.price) ? product.price : null,
       categoryKey,
       categoryName,
+      stock,
+      exceedsStock: stock.quantity !== null && quantity > stock.quantity,
+      atStockLimit: stock.quantity !== null && quantity >= stock.quantity,
+      outOfStock: stock.isOutOfStock,
     }
   })
 
@@ -70,8 +76,10 @@ export function CartScreen() {
 
   const subtotal = lines.reduce((sum, line) => sum + (line.price ? line.price * line.quantity : 0), 0)
   const hasUnknownPrices = lines.some((line) => !line.hasPrice)
-  const showSkeleton = cartLoading && cart.items.length === 0
+  const initialLoading = cartLoading && cart.items.length === 0
+  const showSkeleton = useDelayedVisible(initialLoading, 180)
   const busyCart = Boolean(cartMutatingId) || placingOrder
+  const hasStockConflicts = lines.some((line) => line.exceedsStock || line.outOfStock)
 
   async function run(action: () => Promise<void>) {
     if (!token) return
@@ -86,6 +94,10 @@ export function CartScreen() {
     if (!token || placingOrder || lines.length === 0) return
     setOrderError(null)
     setStockIssues([])
+    if (hasStockConflicts) {
+      setOrderError("Some cart items exceed the currently available stock. Please review the highlighted items before placing the order. Your cart has not been changed.")
+      return
+    }
     setConfirmVisible(true)
   }
 
@@ -111,18 +123,16 @@ export function CartScreen() {
         } else {
           setOrderError(error instanceof Error ? error.message : "This order could not be placed right now. Your cart was not changed.")
         }
+        await refreshCart(token).catch(() => undefined)
       } else if (status === 400) {
         setOrderError(error instanceof Error ? error.message : "Your cart could not be submitted. Please review your cart and try again.")
+        await refreshCart(token).catch(() => undefined)
       } else if (status === 401) {
         setOrderError("Your session has expired. Please sign in again to place the order.")
       } else if (status === 403) {
         setOrderError(error instanceof Error ? error.message : "Your dealer account is not authorized to place orders.")
       } else {
         setOrderError(error instanceof Error ? error.message : "Unable to place the order. Please try again.")
-      }
-      // Keep cart unchanged; refresh to reflect latest server cart only when useful.
-      if (status === 400) {
-        await refreshCart(token).catch(() => undefined)
       }
     } finally {
       setPlacingOrder(false)
@@ -135,11 +145,21 @@ export function CartScreen() {
     if (orderId) router.push({ pathname: "/(catalogue)/order/[id]", params: { id: orderId } })
   }
 
+  function handleIncrease(line: (typeof lines)[number]) {
+    if (!token || !line.productId) return
+    if (line.stock.quantity !== null && line.quantity >= line.stock.quantity) {
+      Alert.alert("Stock limit reached", line.stock.quantity === 0 ? `${line.name} is currently out of stock.` : `Only ${line.stock.quantity} ${line.stock.quantity === 1 ? "piece is" : "pieces are"} available for ${line.name}.`)
+      return
+    }
+    const productId = line.productId
+    void run(() => updateCartQuantity(token, productId, line.quantity + 1))
+  }
+
   return <SafeAreaView edges={["top"]} style={styles.screen}>
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + 16 }]} showsVerticalScrollIndicator={false}>
-      <View style={styles.header}><View><Text style={styles.eyebrow}>DEALER CART</Text><Text style={styles.title}>My Cart</Text><Text style={styles.subtitle}>{showSkeleton ? "Loading your cart." : `${cartCount} ${cartCount === 1 ? "item" : "items"}`}</Text></View>{token && cart.items.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Clear cart" onPress={confirmClear} style={styles.clearButton}><Trash2 size={15} color={colors.error} /><Text style={styles.clearText}>Clear</Text></Pressable> : null}</View>
+      <View style={styles.header}><View><Text style={styles.eyebrow}>DEALER CART</Text><Text style={styles.title}>My Cart</Text><Text style={styles.subtitle}>{initialLoading ? "Loading your cart..." : `${cartCount} ${cartCount === 1 ? "item" : "items"}`}</Text></View>{token && cart.items.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Clear cart" onPress={confirmClear} style={styles.clearButton}><Trash2 size={15} color={colors.error} /><Text style={styles.clearText}>Clear</Text></Pressable> : null}</View>
 
-      {showSkeleton ? <View style={styles.list}>{[0, 1, 2].map((item) => <CartItemSkeleton key={item} />)}</View>
+      {initialLoading ? (showSkeleton ? <CartScreenSkeleton /> : <View style={styles.loadingSpacer} />)
         : cartError && cart.items.length === 0 ? <ErrorState title="Cart unavailable" message={cartError} />
         : lines.length === 0 ? <View style={styles.emptyWrap}><EmptyState title="Your cart is empty" message="Add products from the catalogue to build your cart." /><Pressable accessibilityRole="button" onPress={() => router.push("/products")} style={styles.shopButton}><ShoppingBag size={16} color={colors.card} /><Text style={styles.shopButtonText}>Browse products</Text></Pressable></View>
         : <>
@@ -157,11 +177,30 @@ export function CartScreen() {
 
           <View style={styles.list}>{lines.map((line) => {
             const busy = !line.productId || cartMutatingId === `update:${line.productId}` || cartMutatingId === `remove:${line.productId}` || cartMutatingId === "clear" || placingOrder
-            return <View key={line.productId ?? line.name} style={styles.card}>
+            const showStockWarning = line.exceedsStock || line.outOfStock
+            return <View key={line.productId ?? line.name} style={[styles.card, showStockWarning && styles.cardWarning]}>
               <Image source={line.image} style={styles.image} resizeMode="cover" />
               <View style={styles.cardBody}>
                 <View style={styles.cardTop}><View style={styles.cardCopy}><Text numberOfLines={1} style={styles.name}>{line.name}</Text><Text numberOfLines={1} style={styles.meta}>SKU {line.sku}{line.size ? ` | ${line.size}` : ""}</Text>{line.finish ? <Text numberOfLines={1} style={styles.finish}>{line.finish}</Text> : null}</View><Pressable accessibilityRole="button" accessibilityLabel={`Remove ${line.name}`} disabled={busy} onPress={() => { if (token && line.productId) { const productId = line.productId; void run(() => removeFromCart(token, productId)) } }} style={({ pressed }) => [styles.removeButton, pressed && !busy && styles.pressed, busy && styles.disabled]}><Trash2 size={16} color={colors.muted} /></Pressable></View>
-                <View style={styles.cardBottom}><View style={styles.stepper}><Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${line.name} quantity`} disabled={busy || line.quantity <= 1} onPress={() => { if (token && line.productId) { const productId = line.productId; void run(() => updateCartQuantity(token, productId, line.quantity - 1)) } }} style={({ pressed }) => [styles.stepButton, (busy || line.quantity <= 1) && styles.disabled, pressed && !busy && line.quantity > 1 && styles.pressed]}><Minus size={14} color={colors.primary} /></Pressable><Text style={styles.qty}>{line.quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Increase ${line.name} quantity`} disabled={busy} onPress={() => { if (token && line.productId) { const productId = line.productId; void run(() => updateCartQuantity(token, productId, line.quantity + 1)) } }} style={({ pressed }) => [styles.stepButton, busy && styles.disabled, pressed && !busy && styles.pressed]}><Plus size={14} color={colors.primary} /></Pressable></View><Text style={styles.price}>{line.hasPrice ? `Rs. ${(line.price! * line.quantity).toFixed(2)}` : "Price on request"}</Text></View>
+
+                <View style={styles.stockRow}>
+                  <Text style={styles.stockLine}>Requested: {line.quantity}</Text>
+                  <Text style={[styles.stockLine, showStockWarning ? styles.stockLineDanger : styles.stockLineMuted]}>Available: {line.stock.quantity === null ? "Unavailable" : line.stock.quantity}</Text>
+                </View>
+                {showStockWarning ? (
+                  <View style={styles.stockWarningBox}>
+                    <AlertTriangle size={14} color={colors.error} />
+                    <Text style={styles.stockWarningText}>
+                      {line.outOfStock
+                        ? "This product is currently out of stock. Please remove it or reduce quantity before placing the order."
+                        : `Only ${line.stock.quantity} ${line.stock.quantity === 1 ? "piece is" : "pieces are"} currently available. Please reduce your quantity.`}
+                    </Text>
+                  </View>
+                ) : line.stock.isLowStock ? (
+                  <Text style={styles.lowStockHint}>Low stock: only {line.stock.quantity} left.</Text>
+                ) : null}
+
+                <View style={styles.cardBottom}><View style={styles.stepper}><Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${line.name} quantity`} disabled={busy || line.quantity <= 1} onPress={() => { if (token && line.productId) { const productId = line.productId; void run(() => updateCartQuantity(token, productId, line.quantity - 1)) } }} style={({ pressed }) => [styles.stepButton, (busy || line.quantity <= 1) && styles.disabled, pressed && !busy && line.quantity > 1 && styles.pressed]}><Minus size={14} color={colors.primary} /></Pressable><Text style={styles.qty}>{line.quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Increase ${line.name} quantity`} disabled={busy || line.atStockLimit} onPress={() => handleIncrease(line)} style={({ pressed }) => [styles.stepButton, (busy || line.atStockLimit) && styles.disabled, pressed && !busy && !line.atStockLimit && styles.pressed]}><Plus size={14} color={colors.primary} /></Pressable></View><Text style={styles.price}>{line.hasPrice ? `Rs. ${(line.price! * line.quantity).toFixed(2)}` : "Price on request"}</Text></View>
               </View>
             </View>
           })}</View>
@@ -185,7 +224,7 @@ export function CartScreen() {
             <CheckCircle2 size={18} color={colors.card} />
             <Text style={styles.placeOrderButtonText}>{placingOrder ? "Placing order..." : "Place Final Order"}</Text>
           </Pressable>
-          <Text style={styles.placeOrderHint}>You will review and confirm before the order is submitted.</Text>
+          <Text style={styles.placeOrderHint}>You will review and confirm before the order is submitted. Stock is validated again by the server at order time.</Text>
         </>}
 
       {cartError && cart.items.length > 0 ? <View style={styles.inlineError}><Text style={styles.inlineErrorText}>{cartError}</Text></View> : null}
@@ -250,6 +289,7 @@ const styles = StyleSheet.create({
   clearText: { color: colors.error, fontSize: 11, fontWeight: "800" },
   list: { gap: 12 },
   card: { flexDirection: "row", gap: 12, padding: 12, borderRadius: radii.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  cardWarning: { borderColor: "#F2DADA", backgroundColor: "#FFFDFD" },
   image: { width: 92, height: 92, borderRadius: radii.md, backgroundColor: colors.background },
   cardBody: { flex: 1, minWidth: 0, justifyContent: "space-between", gap: 10 },
   cardTop: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
@@ -258,6 +298,13 @@ const styles = StyleSheet.create({
   meta: { color: colors.muted, fontSize: 11, marginTop: 4 },
   finish: { color: colors.secondary, fontSize: 11, fontWeight: "600", marginTop: 3 },
   removeButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: radii.pill },
+  stockRow: { flexDirection: "row", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
+  stockLine: { fontSize: 11, fontWeight: "700", color: colors.text },
+  stockLineMuted: { color: colors.muted },
+  stockLineDanger: { color: colors.error },
+  stockWarningBox: { flexDirection: "row", gap: 8, alignItems: "flex-start", padding: 10, borderRadius: radii.md, backgroundColor: "#FFF4F4", borderWidth: 1, borderColor: "#F2DADA" },
+  stockWarningText: { flex: 1, color: colors.error, fontSize: 11, lineHeight: 16, fontWeight: "600" },
+  lowStockHint: { color: "#8A6200", fontSize: 11, fontWeight: "700" },
   cardBottom: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   stepper: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 6, paddingVertical: 4, borderRadius: radii.md, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
   stepButton: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: radii.sm, backgroundColor: colors.card },
@@ -318,4 +365,5 @@ const styles = StyleSheet.create({
   orderNumberValue: { color: colors.primary, fontSize: 18, fontWeight: "800", marginTop: 6 },
   pressed: { opacity: 0.85 },
   disabled: { opacity: 0.5 },
+  loadingSpacer: { height: 120 },
 })

@@ -8,7 +8,17 @@ import { EmptyState, ErrorState } from '@/components/ui/feedback'
 import { colors, radii } from '@/constants/theme'
 import { useAuth } from '@/features/auth/auth-context'
 import { useCatalogue } from '@/features/catalogue/catalogue-context'
+import { getStockInfo } from '@/features/catalogue/stock'
 import { useProduct } from '@/features/catalogue/use-catalogue-data'
+
+function stockTone(status: ReturnType<typeof getStockInfo>['status']) {
+  switch (status) {
+    case 'in_stock': return { bg: '#ECF8F0', border: '#CFE8D7', text: '#1E7A45', dot: '#1E7A45' }
+    case 'low_stock': return { bg: '#FFF8E8', border: '#F2E2B8', text: '#8A6200', dot: '#D89B00' }
+    case 'out_of_stock': return { bg: '#FFF3F3', border: '#F2DADA', text: colors.error, dot: colors.error }
+    default: return { bg: colors.background, border: colors.border, text: colors.muted, dot: colors.muted }
+  }
+}
 
 export function ProductDetailScreen() {
   const router = useRouter()
@@ -25,6 +35,11 @@ export function ProductDetailScreen() {
 
   async function handleAdd() {
     if (!product || !session?.token) return
+    const stock = getStockInfo(product.stockQuantity, product.lowStockThreshold)
+    if (stock.isOutOfStock) {
+      Alert.alert('Out of stock', `${product.name} is currently unavailable.`)
+      return
+    }
     try {
       await addToCart(session.token, product.id, 1)
       Alert.alert('Added to cart', `${product.name} was added to your cart.`)
@@ -38,6 +53,9 @@ export function ProductDetailScreen() {
   if (productState.error && !product) return <SafeAreaView edges={['top']} style={styles.screen}><ErrorState title="Product unavailable" message={productState.error} /></SafeAreaView>
   if (!product) return <SafeAreaView edges={['top']} style={styles.screen}><EmptyState title="Product not found" message="This tile is not available right now." /></SafeAreaView>
 
+  const stock = getStockInfo(product.stockQuantity, product.lowStockThreshold)
+  const tone = stockTone(stock.status)
+
   return <SafeAreaView edges={['top']} style={styles.screen}><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
     <View style={styles.header}><Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.circle}><ArrowLeft size={19} color={colors.primary} /></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`${saved ? 'Remove' : 'Save'} bookmark`} onPress={() => toggleBookmark(product.id)} style={styles.circle}>{saved ? <BookmarkCheck size={19} color={colors.primary} fill={colors.accent} /> : <Bookmark size={19} color={colors.primary} />}</Pressable></View>
     <View style={styles.heroWrap}><Image source={gallery[activeImage] ?? product.image} style={styles.hero} resizeMode="cover" />{product.tag ? <View style={styles.tag}><Text style={styles.tagText}>{product.tag}</Text></View> : null}</View>
@@ -46,12 +64,31 @@ export function ProductDetailScreen() {
       <Text style={styles.category}>{product.finish ? product.finish.toUpperCase() : 'TILE COLLECTION'}</Text>
       <Text style={styles.name}>{product.name}</Text>
       <Text style={styles.sku}>SKU {product.sku || 'N/A'}</Text>
-      <View style={styles.priceRow}><Text style={styles.price}>{product.hasPrice !== false ? `₹${product.price}` : 'Price on request'}{product.hasPrice !== false ? <Text style={styles.per}> / sq. ft.</Text> : null}</Text><View style={styles.stock}><View style={styles.stockDot} /><Text style={styles.stockText}>{(product.stockQuantity ?? 0) > 0 ? 'Available' : 'Availability on request'}</Text></View></View>
+      <View style={styles.priceRow}>
+        <Text style={styles.price}>{product.hasPrice !== false ? `Rs. ${product.price}` : 'Price on request'}{product.hasPrice !== false ? <Text style={styles.per}> / sq. ft.</Text> : null}</Text>
+      </View>
+
+      <View style={[styles.stockCard, { borderColor: tone.border, backgroundColor: tone.bg }]}>
+        <View style={styles.stockCardHeader}>
+          <View style={[styles.stockDot, { backgroundColor: tone.dot }]} />
+          <Text style={[styles.stockLabel, { color: tone.text }]}>{stock.label}</Text>
+        </View>
+        <Text style={styles.stockDetail}>
+          {stock.quantity === null
+            ? 'Available quantity is currently unavailable.'
+            : stock.isOutOfStock
+              ? 'Currently unavailable. 0 pieces available.'
+              : stock.isLowStock
+                ? `Only ${stock.quantity} ${stock.quantity === 1 ? 'piece' : 'pieces'} left.`
+                : `${stock.quantity} ${stock.quantity === 1 ? 'piece' : 'pieces'} available.`}
+        </Text>
+      </View>
+
       <Text style={styles.description}>{product.description}</Text>
       <Text style={styles.section}>Specifications</Text>
       <View style={styles.specs}><Spec label="Size" value={product.size || 'Not available'} /><Spec label="Finish" value={product.finish || 'Not available'} /><Spec label="Coverage" value={product.size || 'Not available'} /><Spec label="Application" value={(product.categoryIds?.length ? 'As per selected category' : 'General use')} last /></View>
       <View style={styles.assurance}><ShieldCheck size={18} color={colors.secondary} /><Text style={styles.assuranceText}>Quality checked and packed with care for your project.</Text></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Add ${product.name} to cart`} disabled={cartMutatingId === `add:${product.id}`} onPress={() => { void handleAdd() }} style={({ pressed }) => [styles.addButton, cartMutatingId === `add:${product.id}` && styles.addButtonDisabled, pressed && cartMutatingId !== `add:${product.id}` && { opacity: 0.92 }]}><ShoppingCart size={18} color={colors.card} /><Text style={styles.addButtonText}>{cartMutatingId === `add:${product.id}` ? 'Adding...' : 'Add to cart'}</Text><ChevronRight size={18} color={colors.card} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={stock.isOutOfStock ? `${product.name} is out of stock` : `Add ${product.name} to cart`} disabled={cartMutatingId === `add:${product.id}` || stock.isOutOfStock} onPress={() => { void handleAdd() }} style={({ pressed }) => [styles.addButton, (cartMutatingId === `add:${product.id}` || stock.isOutOfStock) && styles.addButtonDisabled, pressed && cartMutatingId !== `add:${product.id}` && !stock.isOutOfStock && { opacity: 0.92 }]}><ShoppingCart size={18} color={colors.card} /><Text style={styles.addButtonText}>{cartMutatingId === `add:${product.id}` ? 'Adding...' : stock.isOutOfStock ? 'Out of stock' : 'Add to cart'}</Text><ChevronRight size={18} color={colors.card} /></Pressable>
       {productState.error ? <Pressable accessibilityRole="button" onPress={productState.retry} style={styles.retryInline}><Text style={styles.retryInlineText}>Could not refresh this product. Tap to retry.</Text></Pressable> : null}
     </View>
   </ScrollView></SafeAreaView>
@@ -65,11 +102,15 @@ const styles = StyleSheet.create({
   heroWrap: { marginHorizontal: 20, marginTop: 10, borderRadius: radii.lg, overflow: 'hidden', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }, hero: { width: '100%', height: 360 }, tag: { position: 'absolute', left: 14, top: 14, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: colors.card }, tagText: { color: colors.primary, fontSize: 10, fontWeight: '800' },
   thumbs: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginTop: 12 }, thumbWrap: { borderRadius: radii.md, borderWidth: 2, borderColor: 'transparent', overflow: 'hidden' }, thumbActive: { borderColor: colors.accent }, thumb: { width: 66, height: 66, backgroundColor: colors.card },
   content: { paddingHorizontal: 20, paddingTop: 20 }, category: { color: colors.secondary, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 }, name: { color: colors.primary, fontSize: 30, lineHeight: 36, fontWeight: '800', marginTop: 7, letterSpacing: -0.5 }, sku: { color: colors.muted, fontSize: 12, marginTop: 5 },
-  priceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 14 }, price: { color: colors.primary, fontSize: 24, fontWeight: '800' }, per: { color: colors.muted, fontSize: 13, fontWeight: '500' }, stock: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: colors.card, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border }, stockDot: { width: 7, height: 7, borderRadius: radii.pill, backgroundColor: colors.secondary }, stockText: { color: colors.secondary, fontSize: 10, fontWeight: '700' },
+  priceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 14 }, price: { color: colors.primary, fontSize: 24, fontWeight: '800' }, per: { color: colors.muted, fontSize: 13, fontWeight: '500' },
+  stockCard: { marginTop: 14, padding: 14, borderRadius: radii.md, borderWidth: 1 },
+  stockCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stockDot: { width: 8, height: 8, borderRadius: radii.pill },
+  stockLabel: { fontSize: 13, fontWeight: '800' },
+  stockDetail: { color: colors.text, fontSize: 13, lineHeight: 19, marginTop: 6 },
   description: { color: colors.muted, fontSize: 14, lineHeight: 22, marginTop: 16 }, section: { color: colors.primary, fontSize: 16, fontWeight: '800', marginTop: 24, marginBottom: 11 },
   specs: { backgroundColor: colors.card, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 15 }, specRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 14, paddingVertical: 13 }, specDivider: { borderBottomWidth: 1, borderBottomColor: colors.border }, specLabel: { color: colors.muted, fontSize: 13 }, specValue: { flex: 1, textAlign: 'right', color: colors.text, fontSize: 13, fontWeight: '600' },
   assurance: { flexDirection: 'row', gap: 10, marginTop: 16, padding: 14, borderRadius: radii.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }, assuranceText: { flex: 1, color: colors.secondary, fontSize: 12, lineHeight: 18, fontWeight: '500' },
   addButton: { marginTop: 18, minHeight: 52, borderRadius: radii.md, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 }, addButtonDisabled: { opacity: 0.65 }, addButtonText: { color: colors.card, fontSize: 15, fontWeight: '800' },
   retryInline: { marginTop: 12, alignSelf: 'center' }, retryInlineText: { color: colors.secondary, fontSize: 12, fontWeight: '700' },
 })
-

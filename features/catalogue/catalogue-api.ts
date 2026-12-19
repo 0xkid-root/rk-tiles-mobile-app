@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '@/features/auth/auth-api'
+﻿import { API_BASE_URL } from '@/features/auth/auth-api'
 import type { Category, Product } from '@/features/catalogue/types'
 import placeholderImage from '@/public/placeholder.jpg'
 
@@ -115,6 +115,7 @@ export function mapProduct(record: ApiProduct): Product {
     surface: record.surface || '',
     color: record.color || '',
     stockQuantity: typeof record.stockQuantity === 'number' ? record.stockQuantity : undefined,
+    lowStockThreshold: typeof record.lowStockThreshold === 'number' ? record.lowStockThreshold : undefined,
     categoryIds: record.category?._id ? [record.category._id] : [],
     description: record.description || '',
     image: firstImage,
@@ -153,3 +154,4 @@ export async function getProductBySlug(slug: string): Promise<Product> {
   if (!data || typeof data !== 'object' || !activeProduct(data)) throw new CatalogueApiError('This product is unavailable.')
   return mapProduct(data)
 }
+

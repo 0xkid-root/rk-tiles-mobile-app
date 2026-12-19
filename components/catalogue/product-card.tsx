@@ -1,18 +1,34 @@
 ﻿import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Bookmark, BookmarkCheck, ArrowUpRight, ShoppingCart } from 'lucide-react-native'
+import { ArrowUpRight, Bookmark, BookmarkCheck, ShoppingCart } from 'lucide-react-native'
 import { colors, radii } from '@/constants/theme'
 import type { Product } from '@/features/catalogue/types'
+import { getStockInfo } from '@/features/catalogue/stock'
 import { useAuth } from '@/features/auth/auth-context'
 import { useCatalogue } from '@/features/catalogue/catalogue-context'
+
+function stockTone(status: ReturnType<typeof getStockInfo>['status']) {
+  switch (status) {
+    case 'in_stock': return { bg: '#ECF8F0', border: '#CFE8D7', text: '#1E7A45', dot: '#1E7A45' }
+    case 'low_stock': return { bg: '#FFF8E8', border: '#F2E2B8', text: '#8A6200', dot: '#D89B00' }
+    case 'out_of_stock': return { bg: '#FFF3F3', border: '#F2DADA', text: colors.error, dot: colors.error }
+    default: return { bg: colors.background, border: colors.border, text: colors.muted, dot: colors.muted }
+  }
+}
 
 export function ProductCard({ product, onPress }: { product: Product; onPress: () => void }) {
   const { session } = useAuth()
   const { isBookmarked, toggleBookmark, addToCart, cartMutatingId } = useCatalogue()
   const saved = isBookmarked(product.id)
   const adding = cartMutatingId === `add:${product.id}`
+  const stock = getStockInfo(product.stockQuantity, product.lowStockThreshold)
+  const tone = stockTone(stock.status)
 
   async function handleAdd() {
     if (!session?.token) return
+    if (stock.isOutOfStock) {
+      Alert.alert('Out of stock', `${product.name} is currently unavailable.`)
+      return
+    }
     try {
       await addToCart(session.token, product.id, 1)
       Alert.alert('Added to cart', `${product.name} was added to your cart.`)
@@ -36,14 +52,18 @@ export function ProductCard({ product, onPress }: { product: Product; onPress: (
         <View style={styles.titleRow}><Text numberOfLines={1} style={styles.name}>{product.name}</Text><ArrowUpRight size={15} color={colors.muted} /></View>
         <Text numberOfLines={1} style={styles.sku}>SKU {product.sku || 'N/A'}</Text>
         <View style={styles.metaRow}>
-          <Text numberOfLines={1} style={styles.price}>{product.hasPrice !== false ? `₹${product.price}` : 'Price on request'}{product.hasPrice !== false ? <Text style={styles.per}> / sq. ft.</Text> : null}</Text>
+          <Text numberOfLines={1} style={styles.price}>{product.hasPrice !== false ? `Rs. ${product.price}` : 'Price on request'}{product.hasPrice !== false ? <Text style={styles.per}> / sq. ft.</Text> : null}</Text>
           {!!product.size && <Text numberOfLines={1} style={styles.size}>{product.size.split(' x ')[0]} mm</Text>}
         </View>
         <Text numberOfLines={1} style={styles.finish}>{product.finish ? `${product.finish} finish` : 'Finish details unavailable'}</Text>
+        <View style={[styles.stockBadge, { backgroundColor: tone.bg, borderColor: tone.border }]}>
+          <View style={[styles.stockDot, { backgroundColor: tone.dot }]} />
+          <Text numberOfLines={1} style={[styles.stockText, { color: tone.text }]}>{stock.detail}</Text>
+        </View>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Add ${product.name} to cart`} disabled={adding} onPress={() => { void handleAdd() }} style={({ pressed }) => [styles.addButton, adding && styles.addButtonDisabled, pressed && !adding && styles.pressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={stock.isOutOfStock ? `${product.name} is out of stock` : `Add ${product.name} to cart`} disabled={adding || stock.isOutOfStock} onPress={() => { void handleAdd() }} style={({ pressed }) => [styles.addButton, (adding || stock.isOutOfStock) && styles.addButtonDisabled, pressed && !adding && !stock.isOutOfStock && styles.pressed]}>
         <ShoppingCart size={14} color={colors.card} />
-        <Text style={styles.addButtonText}>{adding ? 'Adding...' : 'Add to cart'}</Text>
+        <Text style={styles.addButtonText}>{adding ? 'Adding...' : stock.isOutOfStock ? 'Out of stock' : 'Add to cart'}</Text>
       </Pressable>
     </View>
   </View>
@@ -68,6 +88,9 @@ const styles = StyleSheet.create({
   per: { color: colors.muted, fontSize: 10, fontWeight: '500' },
   size: { flexShrink: 1, color: colors.muted, fontSize: 10, textAlign: 'right' },
   finish: { color: colors.secondary, fontSize: 11, fontWeight: '600' },
+  stockBadge: { marginTop: 4, minHeight: 26, borderRadius: radii.pill, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  stockDot: { width: 6, height: 6, borderRadius: radii.pill },
+  stockText: { flex: 1, fontSize: 10, fontWeight: '700' },
   addButton: { minHeight: 36, borderRadius: radii.md, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 },
   addButtonDisabled: { opacity: 0.6 },
   addButtonText: { color: colors.card, fontSize: 12, fontWeight: '800' },

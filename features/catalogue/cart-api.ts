@@ -12,6 +12,7 @@ export type CartProduct = {
   color?: string
   price?: number
   stockQuantity?: number
+  lowStockThreshold?: number
   isActive?: boolean
   isVisible?: boolean
   category?: { _id?: string; name?: string; slug?: string; isActive?: boolean; isVisible?: boolean }
@@ -121,3 +122,4 @@ export function getCartProductId(item: CartItem) {
   if (!item.product || typeof item.product === 'string') return typeof item.product === 'string' ? item.product : null
   return item.product._id ?? null
 }
+

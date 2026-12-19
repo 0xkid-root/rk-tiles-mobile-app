@@ -3,6 +3,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'rea
 import { useFocusEffect, useRouter } from 'expo-router'
 import { ChevronRight, Package, RefreshCw } from 'lucide-react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { OrdersListSkeleton, useDelayedVisible } from '@/components/catalogue/skeletons'
 import { EmptyState, ErrorState } from '@/components/ui/feedback'
 import { colors, radii } from '@/constants/theme'
 import { useAuth } from '@/features/auth/auth-context'
@@ -57,23 +58,23 @@ export function OrdersScreen() {
 
   const canPrev = page > 1
   const canNext = page < pagination.totalPages
+  const initialLoading = loading && orders.length === 0
+  const showSkeleton = useDelayedVisible(initialLoading, 180)
 
   return <SafeAreaView edges={['top']} style={styles.screen}>
     <View style={styles.header}>
       <View style={styles.headerCopy}>
         <Text style={styles.eyebrow}>DEALER ORDERS</Text>
         <Text style={styles.title}>My Orders</Text>
-        <Text style={styles.subtitle}>{loading && orders.length === 0 ? 'Loading your orders.' : `${pagination.total} ${pagination.total === 1 ? 'order' : 'orders'}`}</Text>
+        <Text style={styles.subtitle}>{initialLoading ? 'Loading your orders.' : `${pagination.total} ${pagination.total === 1 ? 'order' : 'orders'}`}</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Refresh orders" onPress={() => { void load(page, 'refresh') }} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
         <RefreshCw size={16} color={colors.primary} />
       </Pressable>
     </View>
 
-    {loading && orders.length === 0 ? (
-      <View style={styles.skeletonList}>
-        {[0, 1, 2, 3].map((i) => <View key={i} style={styles.skeletonCard}><View style={styles.skeletonLineWide} /><View style={styles.skeletonLineMid} /><View style={styles.skeletonLineShort} /></View>)}
-      </View>
+    {initialLoading ? (
+      showSkeleton ? <OrdersListSkeleton count={3} /> : <View style={styles.loadingSpacer} />
     ) : error && orders.length === 0 ? (
       <View style={styles.stateWrap}>
         <ErrorState title="Orders unavailable" message={error} />
@@ -169,12 +170,7 @@ const styles = StyleSheet.create({
   primaryButtonText: { color: colors.card, fontSize: 12, fontWeight: '800' },
   inlineError: { marginBottom: 12, padding: 12, borderRadius: radii.md, backgroundColor: '#FFF4F4', borderWidth: 1, borderColor: '#F2DADA' },
   inlineErrorText: { color: colors.error, fontSize: 12, lineHeight: 18 },
-  skeletonList: { paddingHorizontal: 20, gap: 12 },
-  skeletonCard: { padding: 16, borderRadius: radii.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, gap: 10 },
-  skeletonLineWide: { height: 14, width: '58%', borderRadius: radii.pill, backgroundColor: '#D8DFE8' },
-  skeletonLineMid: { height: 10, width: '42%', borderRadius: radii.pill, backgroundColor: '#E2E8F0' },
-  skeletonLineShort: { height: 10, width: '74%', borderRadius: radii.pill, backgroundColor: '#E2E8F0', marginTop: 8 },
+  loadingSpacer: { height: 120 },
   pressed: { opacity: 0.85 },
   disabled: { opacity: 0.45 },
 })
-
