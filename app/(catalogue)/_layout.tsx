@@ -21,5 +21,7 @@ export default function CatalogueTabs() {
     <Tabs.Screen name="edit-profile" options={{ href: null }} />
     <Tabs.Screen name="products" options={{ href: null }} />
     <Tabs.Screen name="product/[id]" options={{ href: null }} />
+    <Tabs.Screen name="orders" options={{ href: null }} />
+    <Tabs.Screen name="order/[id]" options={{ href: null }} />
   </Tabs>
 }

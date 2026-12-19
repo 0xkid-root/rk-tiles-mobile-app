@@ -1,7 +1,7 @@
 ﻿import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useState } from 'react'
 import { useRouter } from 'expo-router'
-import { ChevronRight, CircleHelp, FileText, LogOut, Mail, MapPin, Phone, ShieldCheck, UserRound, Bookmark, ShoppingBag } from 'lucide-react-native'
+import { ChevronRight, CircleHelp, FileText, LogOut, Mail, MapPin, Phone, ShieldCheck, UserRound, Bookmark, ShoppingBag, ClipboardList } from 'lucide-react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ProfileSkeleton } from '@/components/catalogue/skeletons'
 import { colors, radii } from '@/constants/theme'
@@ -71,7 +71,7 @@ export function ProfileScreen() {
       </View>
 
       <Text style={styles.sectionLabel}>YOUR COLLECTION</Text>
-      <View style={styles.menu}><MenuRow icon={<Bookmark size={18} color={colors.secondary} />} title="My Bookmarks" onPress={() => router.push('/saved')} /><MenuRow icon={<ShoppingBag size={18} color={colors.secondary} />} title="My Cart" onPress={() => router.push('/cart')} last /></View>
+      <View style={styles.menu}><MenuRow icon={<Bookmark size={18} color={colors.secondary} />} title="My Bookmarks" onPress={() => router.push('/saved')} /><MenuRow icon={<ShoppingBag size={18} color={colors.secondary} />} title="My Cart" onPress={() => router.push('/cart')} /><MenuRow icon={<ClipboardList size={18} color={colors.secondary} />} title="My Orders" onPress={() => router.push('/orders')} last /></View>
       <Text style={styles.sectionLabel}>INFORMATION</Text>
       <View style={styles.menu}><MenuRow icon={<CircleHelp size={18} color={colors.secondary} />} title="About RK Tiles" onPress={() => action('About RK Tiles')} /><MenuRow icon={<FileText size={18} color={colors.secondary} />} title="Privacy Policy" onPress={() => action('Privacy Policy')} /><MenuRow icon={<FileText size={18} color={colors.secondary} />} title="Terms and Conditions" onPress={() => action('Terms and Conditions')} last /></View>
       <Pressable accessibilityRole="button" accessibilityState={{ disabled: isLoggingOut, busy: isLoggingOut }} disabled={isLoggingOut} onPress={() => { void handleLogoutPress() }} style={[styles.logout, isLoggingOut && styles.logoutDisabled]}><LogOut size={17} color={colors.error} /><Text style={styles.logoutText}>{isLoggingOut ? 'Logging out...' : 'Log out'}</Text></Pressable>
