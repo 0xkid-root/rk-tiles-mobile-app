@@ -1,4 +1,4 @@
-﻿import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+﻿import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native"
 import { useState } from "react"
 import { useRouter } from "expo-router"
 import { AlertTriangle, CheckCircle2, Minus, Plus, RefreshCw, ShoppingBag, Trash2, XCircle } from "lucide-react-native"
@@ -31,6 +31,10 @@ export function CartScreen() {
   const [orderError, setOrderError] = useState<string | null>(null)
   const [stockIssues, setStockIssues] = useState<InsufficientStockItem[]>([])
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [draftQuantity, setDraftQuantity] = useState("")
+  const [quantityInputError, setQuantityInputError] = useState<string | null>(null)
+  const [quantitySaving, setQuantitySaving] = useState(false)
 
   const lines = cart.items.map((item) => {
     const product = item.product && typeof item.product === "object" ? item.product : null
@@ -148,11 +152,65 @@ export function CartScreen() {
   function handleIncrease(line: (typeof lines)[number]) {
     if (!token || !line.productId) return
     if (line.stock.quantity !== null && line.quantity >= line.stock.quantity) {
-      Alert.alert("Stock limit reached", line.stock.quantity === 0 ? `${line.name} is currently out of stock.` : `Only ${line.stock.quantity} ${line.stock.quantity === 1 ? "piece is" : "pieces are"} available for ${line.name}.`)
+      Alert.alert("Stock limit reached", line.stock.quantity === 0 ? `${line.name} is currently out of stock.` : `Only ${line.stock.quantity} ${line.stock.quantity === 1 ? "Box is" : "Box are"} available for ${line.name}.`)
       return
     }
     const productId = line.productId
     void run(() => updateCartQuantity(token, productId, line.quantity + 1))
+  }
+
+  function startEditing(line: (typeof lines)[number]) {
+    if (!line.productId || quantitySaving || busyCart) return
+    setEditingId(line.productId)
+    setDraftQuantity(String(line.quantity))
+    setQuantityInputError(null)
+  }
+
+  function cancelEditing() {
+    if (quantitySaving) return
+    setEditingId(null)
+    setDraftQuantity("")
+    setQuantityInputError(null)
+  }
+
+  function updateDraftQuantity(value: string) {
+    // Keep numeric input clean (digits only); API is called only after Save.
+    setDraftQuantity(value.replace(/[^0-9]/g, ""))
+    setQuantityInputError(null)
+  }
+
+  async function saveQuantity(line: (typeof lines)[number]) {
+    if (!token || !line.productId || quantitySaving) return
+    const raw = draftQuantity.trim()
+    if (!/^[0-9]+$/.test(raw) || Number(raw) < 1 || !Number.isSafeInteger(Number(raw))) {
+      setQuantityInputError("Enter a positive whole number (1 or more).")
+      return
+    }
+    const nextQuantity = Number(raw)
+    if (line.stock.quantity !== null && nextQuantity > line.stock.quantity) {
+      setQuantityInputError(line.stock.quantity === 0
+        ? `${line.name} is currently out of stock.`
+        : `Only ${line.stock.quantity} ${line.stock.quantity === 1 ? "Box is" : "Box are"} available for ${line.name}. Reduce the quantity and try again.`)
+      return
+    }
+    if (nextQuantity === line.quantity) {
+      setEditingId(null)
+      setQuantityInputError(null)
+      return
+    }
+
+    setQuantitySaving(true)
+    setQuantityInputError(null)
+    try {
+      await updateCartQuantity(token, line.productId, nextQuantity) // one request, only after Save
+      setEditingId(null)
+      setDraftQuantity("")
+    } catch (error) {
+      // updateCartQuantity keeps the last confirmed cart quantity on failure.
+      setQuantityInputError(error instanceof Error ? error.message : "Unable to update quantity. Please try again.")
+    } finally {
+      setQuantitySaving(false)
+    }
   }
 
   return <SafeAreaView edges={["top"]} style={styles.screen}>
@@ -177,6 +235,7 @@ export function CartScreen() {
 
           <View style={styles.list}>{lines.map((line) => {
             const busy = !line.productId || cartMutatingId === `update:${line.productId}` || cartMutatingId === `remove:${line.productId}` || cartMutatingId === "clear" || placingOrder
+            const isEditing = editingId !== null && editingId === line.productId
             const showStockWarning = line.exceedsStock || line.outOfStock
             return <View key={line.productId ?? line.name} style={[styles.card, showStockWarning && styles.cardWarning]}>
               <Image source={line.image} style={styles.image} resizeMode="cover" />
@@ -184,7 +243,7 @@ export function CartScreen() {
                 <View style={styles.cardTop}><View style={styles.cardCopy}><Text numberOfLines={1} style={styles.name}>{line.name}</Text><Text numberOfLines={1} style={styles.meta}>SKU {line.sku}{line.size ? ` | ${line.size}` : ""}</Text>{line.finish ? <Text numberOfLines={1} style={styles.finish}>{line.finish}</Text> : null}</View><Pressable accessibilityRole="button" accessibilityLabel={`Remove ${line.name}`} disabled={busy} onPress={() => { if (token && line.productId) { const productId = line.productId; void run(() => removeFromCart(token, productId)) } }} style={({ pressed }) => [styles.removeButton, pressed && !busy && styles.pressed, busy && styles.disabled]}><Trash2 size={16} color={colors.muted} /></Pressable></View>
 
                 <View style={styles.stockRow}>
-                  <Text style={styles.stockLine}>Requested: {line.quantity}</Text>
+                  <Text style={styles.stockLine}>{isEditing ? "Editing quantity" : "Requested"}: {line.quantity}</Text>
                   <Text style={[styles.stockLine, showStockWarning ? styles.stockLineDanger : styles.stockLineMuted]}>Available: {line.stock.quantity === null ? "Unavailable" : line.stock.quantity}</Text>
                 </View>
                 {showStockWarning ? (
@@ -193,14 +252,37 @@ export function CartScreen() {
                     <Text style={styles.stockWarningText}>
                       {line.outOfStock
                         ? "This product is currently out of stock. Please remove it or reduce quantity before placing the order."
-                        : `Only ${line.stock.quantity} ${line.stock.quantity === 1 ? "piece is" : "pieces are"} currently available. Please reduce your quantity.`}
+                        : `Only ${line.stock.quantity} ${line.stock.quantity === 1 ? "Box is" : "Box are"} currently available. Please reduce your quantity.`}
                     </Text>
                   </View>
                 ) : line.stock.isLowStock ? (
                   <Text style={styles.lowStockHint}>Low stock: only {line.stock.quantity} left.</Text>
                 ) : null}
 
-                <View style={styles.cardBottom}><View style={styles.stepper}><Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${line.name} quantity`} disabled={busy || line.quantity <= 1} onPress={() => { if (token && line.productId) { const productId = line.productId; void run(() => updateCartQuantity(token, productId, line.quantity - 1)) } }} style={({ pressed }) => [styles.stepButton, (busy || line.quantity <= 1) && styles.disabled, pressed && !busy && line.quantity > 1 && styles.pressed]}><Minus size={14} color={colors.primary} /></Pressable><Text style={styles.qty}>{line.quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Increase ${line.name} quantity`} disabled={busy || line.atStockLimit} onPress={() => handleIncrease(line)} style={({ pressed }) => [styles.stepButton, (busy || line.atStockLimit) && styles.disabled, pressed && !busy && !line.atStockLimit && styles.pressed]}><Plus size={14} color={colors.primary} /></Pressable></View><Text style={styles.price}>{line.hasPrice ? `Rs. ${(line.price! * line.quantity).toFixed(2)}` : "Price on request"}</Text></View>
+                {isEditing ? (
+                  <View style={styles.quantityEditor}>
+                    <View style={styles.quantityInputRow}>
+                      <TextInput
+                        accessibilityLabel={`Quantity for ${line.name}`}
+                        style={styles.quantityInput}
+                        value={draftQuantity}
+                        onChangeText={updateDraftQuantity}
+                        keyboardType="numeric"
+                        inputMode="numeric"
+                        returnKeyType="done"
+                        editable={!quantitySaving}
+                        selectTextOnFocus
+                        maxLength={9}
+                        onSubmitEditing={() => { if (!quantitySaving) void saveQuantity(line) }}
+                      />
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Save ${line.name} quantity`} disabled={quantitySaving} onPress={() => { void saveQuantity(line) }} style={({ pressed }) => [styles.quantitySave, quantitySaving && styles.disabled, pressed && !quantitySaving && styles.pressed]}><Text style={styles.quantitySaveText}>{quantitySaving ? "Saving..." : "Save"}</Text></Pressable>
+                      <Pressable accessibilityRole="button" accessibilityLabel="Cancel quantity edit" disabled={quantitySaving} onPress={cancelEditing} style={({ pressed }) => [styles.quantityCancel, quantitySaving && styles.disabled, pressed && !quantitySaving && styles.pressed]}><Text style={styles.quantityCancelText}>Cancel</Text></Pressable>
+                    </View>
+                    {quantityInputError ? <Text style={styles.quantityError}>{quantityInputError}</Text> : null}
+                  </View>
+                ) : (
+                  <View style={styles.cardBottom}><View style={styles.stepper}><Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${line.name} quantity`} disabled={busy || line.quantity <= 1} onPress={() => { if (token && line.productId) { const productId = line.productId; void run(() => updateCartQuantity(token, productId, line.quantity - 1)) } }} style={({ pressed }) => [styles.stepButton, (busy || line.quantity <= 1) && styles.disabled, pressed && !busy && line.quantity > 1 && styles.pressed]}><Minus size={14} color={colors.primary} /></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`Edit ${line.name} quantity`} disabled={busy || quantitySaving} onPress={() => startEditing(line)} style={({ pressed }) => [styles.qtyButton, busy && styles.disabled, pressed && !busy && styles.pressed]}><Text style={styles.qty}>{line.quantity}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`Increase ${line.name} quantity`} disabled={busy || line.atStockLimit} onPress={() => handleIncrease(line)} style={({ pressed }) => [styles.stepButton, (busy || line.atStockLimit) && styles.disabled, pressed && !busy && !line.atStockLimit && styles.pressed]}><Plus size={14} color={colors.primary} /></Pressable></View><Text style={styles.price}>{line.hasPrice ? `Rs. ${(line.price! * line.quantity).toFixed(2)}` : "Price on request"}</Text></View>
+                )}
               </View>
             </View>
           })}</View>
@@ -309,6 +391,15 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 6, paddingVertical: 4, borderRadius: radii.md, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
   stepButton: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: radii.sm, backgroundColor: colors.card },
   qty: { minWidth: 18, textAlign: "center", color: colors.primary, fontSize: 13, fontWeight: "800" },
+  qtyButton: { minWidth: 32, height: 28, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
+  quantityEditor: { gap: 6, marginTop: 2 },
+  quantityInputRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  quantityInput: { flex: 1, minWidth: 60, minHeight: 38, paddingHorizontal: 10, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, color: colors.primary, fontSize: 14, fontWeight: "800" },
+  quantitySave: { minHeight: 38, paddingHorizontal: 12, borderRadius: radii.sm, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  quantitySaveText: { color: colors.card, fontSize: 12, fontWeight: "800" },
+  quantityCancel: { minHeight: 38, paddingHorizontal: 10, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" },
+  quantityCancelText: { color: colors.secondary, fontSize: 12, fontWeight: "800" },
+  quantityError: { color: colors.error, fontSize: 11, lineHeight: 16, fontWeight: "700" },
   price: { color: colors.primary, fontSize: 14, fontWeight: "800" },
   summary: { marginBottom: 14, padding: 16, borderRadius: radii.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   summaryRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },

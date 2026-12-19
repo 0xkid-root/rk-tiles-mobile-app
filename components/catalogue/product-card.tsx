@@ -1,10 +1,12 @@
 ﻿import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native'
-import { ArrowUpRight, Bookmark, BookmarkCheck, ShoppingCart } from 'lucide-react-native'
+import { useState } from 'react'
+import { ArrowUpRight, Bookmark, BookmarkCheck, Share2, ShoppingCart } from 'lucide-react-native'
 import { colors, radii } from '@/constants/theme'
 import type { Product } from '@/features/catalogue/types'
 import { getStockInfo } from '@/features/catalogue/stock'
 import { useAuth } from '@/features/auth/auth-context'
 import { useCatalogue } from '@/features/catalogue/catalogue-context'
+import { shareProduct } from '@/features/catalogue/share-product'
 
 function stockTone(status: ReturnType<typeof getStockInfo>['status']) {
   switch (status) {
@@ -22,6 +24,7 @@ export function ProductCard({ product, onPress }: { product: Product; onPress: (
   const adding = cartMutatingId === `add:${product.id}`
   const stock = getStockInfo(product.stockQuantity, product.lowStockThreshold)
   const tone = stockTone(stock.status)
+  const [sharing, setSharing] = useState(false)
 
   async function handleAdd() {
     if (!session?.token) return
@@ -37,15 +40,30 @@ export function ProductCard({ product, onPress }: { product: Product; onPress: (
     }
   }
 
+  async function handleShare() {
+    if (sharing) return
+    setSharing(true)
+    try {
+      await shareProduct(product)
+    } finally {
+      setSharing(false)
+    }
+  }
+
   return <View style={styles.card}>
     <View style={styles.imageWrap}>
       <Pressable accessibilityRole="button" accessibilityLabel={`View ${product.name}`} onPress={onPress} style={styles.imageAction}>
         <Image source={product.image} style={styles.image} resizeMode="cover" />
         {!!product.tag && <View style={styles.tag}><Text numberOfLines={1} style={styles.tagText}>{product.tag}</Text></View>}
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${saved ? 'Remove' : 'Save'} ${product.name} bookmark`} onPress={() => toggleBookmark(product.id)} style={styles.bookmark}>
-        {saved ? <BookmarkCheck size={17} color={colors.primary} fill={colors.accent} /> : <Bookmark size={17} color={colors.primary} />}
-      </Pressable>
+      <View style={styles.imageActions}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Share ${product.name}`} disabled={sharing} onPress={() => { void handleShare() }} style={({ pressed }) => [styles.iconButton, pressed && !sharing && styles.pressed, sharing && styles.iconButtonDisabled]}>
+          <Share2 size={16} color={colors.primary} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${saved ? 'Remove' : 'Save'} ${product.name} bookmark`} onPress={() => toggleBookmark(product.id)} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+          {saved ? <BookmarkCheck size={17} color={colors.primary} fill={colors.accent} /> : <Bookmark size={17} color={colors.primary} />}
+        </Pressable>
+      </View>
     </View>
     <View style={styles.details}>
       <Pressable accessibilityRole="button" accessibilityLabel={`View ${product.name} details`} onPress={onPress} style={({ pressed }) => [styles.detailsAction, pressed && styles.pressed]}>
@@ -75,9 +93,11 @@ const styles = StyleSheet.create({
   imageWrap: { height: 158, position: 'relative', backgroundColor: colors.background },
   imageAction: { ...StyleSheet.absoluteFill },
   image: { width: '100%', height: '100%', backgroundColor: colors.border },
-  tag: { position: 'absolute', top: 10, left: 10, backgroundColor: colors.card, paddingHorizontal: 9, paddingVertical: 5, borderRadius: radii.pill, maxWidth: '70%' },
+  tag: { position: 'absolute', top: 10, left: 10, backgroundColor: colors.card, paddingHorizontal: 9, paddingVertical: 5, borderRadius: radii.pill, maxWidth: '56%' },
   tagText: { color: colors.primary, fontSize: 10, fontWeight: '700' },
-  bookmark: { position: 'absolute', top: 9, right: 9, width: 34, height: 34, borderRadius: radii.pill, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
+  imageActions: { position: 'absolute', top: 9, right: 9, flexDirection: 'row', gap: 6 },
+  iconButton: { width: 32, height: 32, borderRadius: radii.pill, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
+  iconButtonDisabled: { opacity: 0.55 },
   details: { padding: 12, gap: 8 },
   detailsAction: { gap: 5 },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 5 },

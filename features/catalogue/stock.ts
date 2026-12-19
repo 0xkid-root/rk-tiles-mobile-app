@@ -56,7 +56,7 @@ export function getStockInfo(stockQuantity: unknown, lowStockThreshold?: unknown
     return {
       status: 'low_stock',
       label: 'Low Stock',
-      detail: `Low Stock - Only ${quantity} ${quantity === 1 ? 'piece' : 'pieces'} left`,
+      detail: `Low Stock - Only ${quantity} ${quantity === 1 ? 'Box' : 'Box'} left`,
       quantity,
       threshold,
       isLowStock: true,
@@ -68,7 +68,7 @@ export function getStockInfo(stockQuantity: unknown, lowStockThreshold?: unknown
   return {
     status: 'in_stock',
     label: 'In Stock',
-    detail: `In Stock - ${quantity} ${quantity === 1 ? 'piece' : 'pieces'} available`,
+    detail: `In Stock - ${quantity} ${quantity === 1 ? 'Box' : 'Box'} available`,
     quantity,
     threshold,
     isLowStock: false,
@@ -79,5 +79,5 @@ export function getStockInfo(stockQuantity: unknown, lowStockThreshold?: unknown
 
 export function formatAvailableQuantity(quantity: number | null) {
   if (quantity === null) return 'Unavailable'
-  return `${quantity} ${quantity === 1 ? 'piece' : 'pieces'}`
+  return `${quantity} ${quantity === 1 ? 'Box' : 'Box'}`
 }

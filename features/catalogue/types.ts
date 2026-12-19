@@ -14,10 +14,12 @@ export type Product = {
   stockQuantity?: number
   lowStockThreshold?: number
   categoryIds: string[]
+  categoryName?: string
   description: string
   image: ImageSourcePropType
   galleryImage: ImageSourcePropType
   images?: ImageSourcePropType[]
+  imageUrl?: string
   isFeatured?: boolean
   createdAt?: string
   tag?: string

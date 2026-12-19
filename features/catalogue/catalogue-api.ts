@@ -117,10 +117,12 @@ export function mapProduct(record: ApiProduct): Product {
     stockQuantity: typeof record.stockQuantity === 'number' ? record.stockQuantity : undefined,
     lowStockThreshold: typeof record.lowStockThreshold === 'number' ? record.lowStockThreshold : undefined,
     categoryIds: record.category?._id ? [record.category._id] : [],
+    categoryName: typeof record.category?.name === 'string' ? record.category.name.trim() : '',
     description: record.description || '',
     image: firstImage,
     galleryImage: imageSource(images[1] || images[0]),
     images: images.map((image) => ({ uri: image.trim() })),
+    imageUrl: images[0]?.trim() || '',
     isFeatured: Boolean(record.isFeatured),
     createdAt: record.createdAt,
     tag: record.isFeatured ? 'Featured' : undefined,
@@ -154,4 +156,3 @@ export async function getProductBySlug(slug: string): Promise<Product> {
   if (!data || typeof data !== 'object' || !activeProduct(data)) throw new CatalogueApiError('This product is unavailable.')
   return mapProduct(data)
 }
-
