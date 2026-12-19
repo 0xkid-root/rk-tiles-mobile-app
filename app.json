@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "RK Tiles",
     "slug": "rk-tiles",
@@ -33,6 +33,16 @@
         "image": "./assets/rk-tiles-app-icon.png",
         "resizeMode": "contain",
         "backgroundColor": "#F5F7FA"
+      }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "43f2a809-09b9-42d9-b87a-ea7e3e4fc244"
       }
     }
   }

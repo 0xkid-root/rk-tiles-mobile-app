@@ -19,14 +19,14 @@ export function CategoryCard({ name, count, image, onPress }: { name: string; co
 }
 
 const styles = StyleSheet.create({
-  card: { minWidth: 0, overflow: 'hidden', borderRadius: radii.lg, backgroundColor: colors.primary },
+  card: { minWidth: 0, width: '100%', overflow: 'hidden', borderRadius: radii.lg, backgroundColor: colors.border },
   pressed: { opacity: 0.92 },
-  image: { height: 150, justifyContent: 'flex-end' },
-  imageStyle: { borderRadius: radii.lg },
+  image: { height: 150, justifyContent: 'flex-end', backgroundColor: colors.border },
+  imageStyle: { borderRadius: radii.lg, backgroundColor: colors.border },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(20,43,74,0.32)' },
   copy: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, padding: 12 },
   textWrap: { flex: 1, minWidth: 0 },
-  name: { color: colors.card, fontSize: 14, lineHeight: 18, fontWeight: '800' },
+  name: { color: colors.card, fontSize: 13, lineHeight: 17, fontWeight: '800' },
   count: { color: colors.card, fontSize: 10, opacity: 0.92, marginTop: 4 },
   arrow: { height: 28, width: 28, borderRadius: radii.pill, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
 })

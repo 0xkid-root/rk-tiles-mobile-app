@@ -37,7 +37,7 @@ export function ProductCard({ product, onPress }: { product: Product; onPress: (
         <Text numberOfLines={1} style={styles.sku}>SKU {product.sku || 'N/A'}</Text>
         <View style={styles.metaRow}>
           <Text numberOfLines={1} style={styles.price}>{product.hasPrice !== false ? `₹${product.price}` : 'Price on request'}{product.hasPrice !== false ? <Text style={styles.per}> / sq. ft.</Text> : null}</Text>
-          {!!product.size && <Text numberOfLines={1} style={styles.size}>{product.size.split(' × ')[0]} mm</Text>}
+          {!!product.size && <Text numberOfLines={1} style={styles.size}>{product.size.split(' x ')[0]} mm</Text>}
         </View>
         <Text numberOfLines={1} style={styles.finish}>{product.finish ? `${product.finish} finish` : 'Finish details unavailable'}</Text>
       </Pressable>
@@ -50,11 +50,11 @@ export function ProductCard({ product, onPress }: { product: Product; onPress: (
 }
 
 const styles = StyleSheet.create({
-  card: { flex: 1, minWidth: 0, backgroundColor: colors.card, borderRadius: radii.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
+  card: { flex: 1, minWidth: 0, width: '100%', backgroundColor: colors.card, borderRadius: radii.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
   pressed: { opacity: 0.92 },
   imageWrap: { height: 158, position: 'relative', backgroundColor: colors.background },
   imageAction: { ...StyleSheet.absoluteFill },
-  image: { width: '100%', height: '100%' },
+  image: { width: '100%', height: '100%', backgroundColor: colors.border },
   tag: { position: 'absolute', top: 10, left: 10, backgroundColor: colors.card, paddingHorizontal: 9, paddingVertical: 5, borderRadius: radii.pill, maxWidth: '70%' },
   tagText: { color: colors.primary, fontSize: 10, fontWeight: '700' },
   bookmark: { position: 'absolute', top: 9, right: 9, width: 34, height: 34, borderRadius: radii.pill, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
